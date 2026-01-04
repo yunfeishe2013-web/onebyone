@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>法理迷城：经济法实训</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* 样式保持不变，为了节省空间，这里省略了具体的CSS代码，实际使用时请保留之前的CSS */
+        body {
+            background-color: #1a1a1a;
+            color: #fff;
+            font-family: 'Courier New', monospace;
+            margin: 0;
+            padding: 20px;
+        }
+        #game-container {
+            max-width: 900px;
+            margin: 0 auto;
+            background-color: #2c2c2c;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 0 10px #00c3ff;
+        }
+        #scene-area {
+            width: 100%;
+            height: 200px;
+            background-color: #3c3c3c;
+            position: relative;
+            overflow: hidden;
+            border: 2px solid #00c3ff;
+            margin-bottom: 10px;
+        }
+        #character {
+            position: absolute;
+            bottom: 0;
+            width: 40px;
+            height: 60px;
+            background-color: #00c3ff;
+            animation: breathe 2s infinite;
+        }
+        @keyframes breathe {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-5px); }
+        }
+        #dialog-box {
+            background-color: #000;
+            color: #0f0;
+            padding: 15px;
+            text-align: left;
+            border: 2px solid #0f0;
+            min-height: 60px;
+            position: relative;
+        }
+        .speaker {
+            position: absolute;
+            top: 5px;
+            right: 10px;
+            color: #ff0;
+            font-weight: bold;
+        }
+        #ui-area {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        #case-info, #evidence-bag {
+            background-color: #111;
+            padding: 10px;
+            border: 1px dashed #555;
+            font-size: 0.9em;
+        }
+        button {
+            background-color: #00c3ff;
+            color: #000;
+            border: none;
+            padding: 10px 15px;
+            margin: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            border-radius: 5px;
+            font-family: 'Courier New', monospace;
+        }
+        button:disabled {
+            background-color: #555;
+            cursor: not-allowed;
+        }
+        #evidence-list {
+            list-style-type: none;
+            padding: 0;
+        }
+        #evidence-list li {
+            display: inline-block;
+            background: #333;
+            margin: 2px;
+            padding: 5px;
+            font-size: 0.8em;
+            border-radius: 3px;
+        }
+        /* 模态框样式 */
+        .modal {
+            display: none; 
+            position: fixed; 
+            z-index: 100; 
+            left: 0; top: 0;
+            width: 100%; height: 100%;
+            background-color: rgba(0,0,0,0.7);
+        }
+        .modal-content {
+            background-color: #111;
+            margin: 10% auto;
+            padding: 20px;
+            border: 2px solid #00c3ff;
+            width: 80%;
+            max-width: 600px;
+            border-radius: 5px;
+            color: #fff;
+            position: relative;
+        }
+        .close {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        #reasoningInput {
+            width: 100%;
+            background-color: #222;
+            color: #0f0;
+            border: 1px solid #00c3ff;
+            padding: 10px;
+            font-family: 'Courier New', monospace;
+            resize: vertical;
+        }
+        #knowledgeGraph {
+            margin-top: 20px;
+            padding: 10px;
+            background-color: #111;
+            border: 1px solid #555;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <h1>⚖️ 法理迷城：经济法实训</h1>
+
+        <!-- 开始界面 -->
+        <div id="start-screen" class="screen">
+            <p>欢迎来到经济法实训课堂。请选择您的挑战案例：</p>
+            <button onclick="startGame('contract')">📜 合同纠纷：主播违约金案 (简单)</button>
+            <button onclick="startGame('monopoly')">💰 反垄断：平台二选一案 (复杂)</button>
+        </div>
+
+        <!-- 游戏主界面 -->
+        <div id="main-game" class="screen" style="display:none;">
+            <div id="scene-area">
+                <div id="character"></div>
+                <div id="dialog-box">
+                    <p id="dialog-text">等待开始...</p>
+                    <p id="speaker" class="speaker"></p>
+                </div>
+            </div>
+            <div id="ui-area">
+                <div id="case-info">
+                    <h3>案件档案: <span id="case-title">无</span></h3>
+                    <p><strong>案由:</strong> <span id="case-type">无</span></p>
+                    <p><strong>当前阶段:</strong> <span id="case-stage">序幕</span></p>
+                </div>
+                <div id="evidence-bag">
+                    <h4> 🧾 证据袋 (<span id="evidence-count">0</span>/5)</h4>
+                    <ul id="evidence-list"></ul>
+                </div>
+                <div id="action-area">
+                    <button onclick="nextDialog()">继续 [点击或按空格]</button>
+                    <button onclick="openReasoningModal()">📝 提交法律推演</button>
+                    <button onclick="showKnowledgeGraph()">👁️ 查看知识图谱</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 法律推演模态框 -->
+        <div id="reasoningModal" class="modal">
+            <div class="modal-content">
+                <span class="close" onclick="closeReasoningModal()">&times;</span>
+                <h3>法律推演分析台</h3>
+                <p>结合案情和您收集的证据，写下您的判决思路：</p>
+                <textarea id="reasoningInput" rows="6" placeholder="例如：我认为违约金过高，根据民法典585条..."></textarea>
+                <button onclick="submitReasoning()" style="margin-top: 10px; background-color: #4CAF50;">🚀 提交分析</button>
+                <div id="feedbackArea" style="margin-top: 15px; display: none;">
+                    <h4>AI 评测结果</h4>
+                    <p>逻辑得分: <strong><span id="scoreValue">0</span>/100</strong></p>
+                    <p>评语: <span id="feedbackText"></span></p>
+                    <div id="detailedAnalysis"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 知识图谱模态框 -->
+        <div id="knowledgeModal" class="modal">
+            <div class="modal-content">
+                <span class="close" onclick="closeKnowledgeGraph()">&times;</span>
+                <h3>知识图谱与学习成果</h3>
+                <canvas id="knowledgeChart" height="300"></canvas>
+                <div id="knowledgeDetails"></div>
+            </div>
+        </div>
+
+        <!-- 结局画面 -->
+        <div id="end-screen" class="screen" style="display:none;">
+            <h2 id="end-title">案件归档</h2>
+            <p id="end-result">您的法律思维正在成型...</p>
+            <button onclick="restartGame()">重审此案</button>
+        </div>
+    </div>
+
+    <script>
+        // 游戏状态
+        let gameState = {
+            currentCase: null,
+            currentAct: 0,
+            currentDialog: 0,
+            evidenceBag: [],
+            reasoningScore: 0,
+            totalScore: 0,
+            chartInstance: null
+        };
+
+        // 剧本数据 (整合了之前的data.js)
+        const scripts = {
+            contract: {
+                title: "主播违约金争议案",
+                type: "合同法实训",
+                acts: [
+                    {
+                        title: "第一幕：签约现场",
+                        dialog: [
+                            { name: "甲方经理", text: "段先生，这份合同能保障双方权益。如果您中途解约，需支付年收入三倍的违约金。" },
+                            { name: "段某", text: "违约金有点高啊，这符合法律规定吗？" }
+                        ],
+                        evidence: ["《主播艺人经纪合同》", "违约金条款截图"],
+                        keywords: ["违约金", "民法典585", "过分高于", "实际损失"],
+                        coreConcept: "违约金调整规则"
+                    },
+                    {
+                        title: "第二幕：解约风波",
+                        dialog: [
+                            { name: "段某", text: "你们要求我与观众暧昧聊天，这违背公序良俗！合同应该无效。" },
+                            { name: "甲方", text: "那是运营策略。您未完成直播时长，已构成违约。" }
+                        ],
+                        evidence: ["微信聊天记录", "直播时长数据"],
+                        keywords: ["公序良俗", "民法典153", "无效", "强制性规定"],
+                        coreConcept: "法律行为效力"
+                    },
+                    {
+                        title: "第三幕：模拟法庭",
+                        dialog: [
+                            { name: "法官", text: "原告主张合同无效，被告主张原告违约。请双方围绕违约金数额及公序良俗进行举证。" },
+                            { name: "系统", text: "【最终推演】请总结您的代理意见。" }
+                        ],
+                        evidence: ["法院判决书草案"],
+                        keywords: ["违约金调整", "公序良俗", "实际损失", "合同解除"],
+                        coreConcept: "综合法律适用"
+                    }
+                ]
+            },
+            monopoly: {
+                title: "平台二选一垄断案",
+                type: "反垄断法实训",
+                acts: [
+                    {
+                        title: "第一幕：强势入驻",
+                        dialog: [
+                            { name: "平台法务", text: "入驻我们平台，就不能再去竞争对手那里卖货。这是排他性条款。" },
+                            { name: "商家代表", text: "这涉嫌滥用市场支配地位吧？" }
+                        ],
+                        evidence: ["入驻协议", "排他性条款"],
+                        keywords: ["二选一", "市场支配地位", "反垄断法", "滥用"],
+                        coreConcept: "滥用市场支配地位"
+                    },
+                    {
+                        title: "第二幕：流量限制",
+                        dialog: [
+                            { name: "商家", text: "我们在其他平台销售后，被这家平台搜索降权了，流量损失惨重。" },
+                            { name: "平台", text: "这是正常的算法调整，不是人为打压。" }
+                        ],
+                        evidence: ["流量数据对比", "沟通邮件"],
+                        keywords: ["流量限制", "搜索降权", "竞争损害", "正当理由"],
+                        coreConcept: "垄断行为认定"
+                    }
+                ]
+            }
+        };
+
+        // 游戏控制逻辑
+        function startGame(caseType) {
+            gameState.currentCase = scripts[caseType];
+            gameState.currentAct = 0;
+            gameState.currentDialog = 0;
+            gameState.evidenceBag = [];
+            gameState.reasoningScore = 0;
+            gameState.totalScore = 0;
+
+            document.getElementById('start-screen').style.display = 'none';
+            document.getElementById('main-game').style.display = 'block';
+            updateUI();
+            showScene();
+        }
+
+        function updateUI() {
+            const c = gameState.currentCase;
+            if (!c) return;
+            
+            document.getElementById('case-title').textContent = c.title;
+            document.getElementById('case-type').textContent = c.type;
+            document.getElementById('case-stage').textContent = c.acts[gameState.currentAct].title;
+
+            // 更新证据袋
+            const list = document.getElementById('evidence-list');
+            list.innerHTML = '';
+            gameState.evidenceBag.forEach(item => {
+                const li = document.createElement('li');
+                li.textContent = item;
+                list.appendChild(li);
+            });
+            document.getElementById('evidence-count').textContent = gameState.evidenceBag.length;
+        }
+
+        function showScene() {
+            const act = gameState.currentCase.acts[gameState.currentAct];
+            const dialog = act.dialog[gameState.currentDialog];
+            document.getElementById('dialog-text').textContent = dialog.text;
+            document.getElementById('speaker').textContent = dialog.name;
+
+            // 自动收集当前幕的证据
+            act.evidence.forEach(evidence => {
+                if (!gameState.evidenceBag.includes(evidence)) {
+                    gameState.evidenceBag.push(evidence);
+                }
+            });
+            updateUI();
+        }
+
+        function nextDialog() {
+            const act = gameState.currentCase.acts[gameState.currentAct];
+            gameState.currentDialog++;
+
+            if (gameState.currentDialog >= act.dialog.length) {
+                // 进入下一幕
+                gameState.currentDialog = 0;
+                gameState.currentAct++;
+                if (gameState.currentAct >= gameState.currentCase.acts.length) {
+                    // 游戏结束
+                    endGame();
+                    return;
+                }
+            }
+            showScene();
+        }
+
+        // 法律推演系统
+        function openReasoningModal() {
+            document.getElementById('reasoningModal').style.display = 'block';
+            document.getElementById('feedbackArea').style.display = 'none';
+            document.getElementById('reasoningInput').value = '';
+        }
+
+        function closeReasoningModal() {
+            document.getElementById('reasoningModal').style.display = 'none';
+        }
+
+        function submitReasoning() {
+            const input = document.getElementById('reasoningInput').value;
+            const currentAct = gameState.currentCase.acts[gameState.currentAct];
+            const keywords = currentAct.keywords;
+            let score = 0;
+            let matched = [];
+
+            // 简单的关键词匹配算法 (模拟NLP分析)
+            keywords.forEach(word => {
+                if (input.includes(word)) {
+                    score += 25;
+                    matched.push(word);
+                }
+            });
+
+            if (score > 100) score = 100;
+            gameState.reasoningScore = score;
+            gameState.totalScore += score; // 累加总分
+
+            // 生成反馈
+            let feedback = "";
+            let analysis = "";
+            if (score >= 80) {
+                feedback = "逻辑严谨！您完全抓住了本案的法律核心。";
+                analysis = `<p style="color:#0f0">AI分析：检测到您提到了关键法律要素：${matched.join(', ')}。</p>`;
+            } else if (score >= 50) {
+                feedback = "分析基本正确，但还可以更全面。";
+                analysis = `<p style="color:#ff0">AI分析：您提到了部分关键点：${matched.join(', ')}，但建议结合${keywords.filter(w => !matched.includes(w)).join(', ')}进行深入分析。</p>`;
+            } else {
+                feedback = "分析方向有误，请重新审阅案情。";
+                analysis = `<p style="color:#f00">AI分析：未检测到核心法律关键词。建议回顾《${currentAct.coreConcept}》相关理论。</p>`;
+            }
+
+            document.getElementById('scoreValue').textContent = score;
+            document.getElementById('feedbackText').textContent = feedback;
+            document.getElementById('detailedAnalysis').innerHTML = analysis;
+            document.getElementById('feedbackArea').style.display = 'block';
+        }
+
+        // 知识图谱可视化
+        function showKnowledgeGraph() {
+            document.getElementById('knowledgeModal').style.display = 'block';
+            
+            // 准备数据
+            const ctx = document.getElementById('knowledgeChart').getContext('2d');
+            const labels = gameState.currentCase.acts.map(act => act.coreConcept);
+            const data = labels.map(label => {
+                // 这里可以更复杂，目前简单模拟
+                return 80 + Math.floor(Math.random() * 20); 
+            });
+
+            // 销毁旧图表
+            if (gameState.chartInstance) {
+                gameState.chartInstance.destroy();
+            }
+
+            // 创建新图表
+            gameState.chartInstance = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: '掌握程度',
+                        data: data,
+                        backgroundColor: 'rgba(0, 195, 255, 0.2)',
+                        borderColor: '#00c3ff',
+                        pointBackgroundColor: '#ff0'
+                    }]
+                },
+                options: {
+                    scales: {
+                        r: {
+                            angleLines: { display: true },
+                            suggestedMin: 0,
+                            suggestedMax: 100
+                        }
+                    }
+                }
+            });
+
+            // 动态生成知识点详情
+            let details = "<h4>核心知识点回顾：</h4><ul>";
+            gameState.currentCase.acts.forEach(act => {
+                details += `<li><strong>${act.coreConcept}</strong>: ${act.keywords.join(', ')}</li>`;
+            });
+            details += "</ul>";
+            document.getElementById('knowledgeDetails').innerHTML = details;
+        }
+
+        function closeKnowledgeGraph() {
+            document.getElementById('knowledgeModal').style.display = 'none';
+        }
+
+        // 游戏结束
+        function endGame() {
+            document.getElementById('main-game').style.display = 'none';
+            document.getElementById('end-screen').style.display = 'block';
+            
+            const avgScore = (gameState.totalScore / gameState.currentCase.acts.length).toFixed(0);
+            document.getElementById('end-title').textContent = `实训评分: ${avgScore} 分`;
+            
+            let conclusion = `您对【${gameState.currentCase.title}】的分析已完成。`;
+            if (avgScore > 80) {
+                conclusion += " 您具备出色的法律实务能力！";
+            } else if (avgScore > 60) {
+                conclusion += " 您的分析中规中矩，还需多加练习。";
+            } else {
+                conclusion += " 建议重新学习相关法条，巩固基础。";
+            }
+            document.getElementById('end-result').textContent = conclusion;
+        }
+
+        function restartGame() {
+            document.getElementById('end-screen').style.display = 'none';
+            document.getElementById('start-screen').style.display = 'block';
+        }
+
+        // 键盘事件
+        document.addEventListener('keydown', function(e) {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (document.getElementById('main-game').style.display === 'block') {
+                    nextDialog();
+                }
+            }
+        });
+    </script>
+</body>
+</html>
